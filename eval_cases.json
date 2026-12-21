@@ -1,0 +1,381 @@
+{
+  "reference_date": "2026-12-21",
+  "status": "ready",
+  "notes": "Reference date uses Saudi calendar dates, with delivery day 0. Cases are independent. Only order_id and customer_message are agent inputs. Other fields are evaluation references. Order facts come from the seeded database; condition facts describe the customer scenario. Each case requests one unit. Case 15 intentionally omits the order ID. Case 16 intentionally leaves the product unidentified in an order with several products, so its item_id is null. approve means eligible for approval without a human amount threshold review. needs_approval means a human must approve before refund.",
+  "cases": [
+    {
+      "order_id": 1006,
+      "customer_message": "أرغب في إرجاع المنتج الذي وصلني يوم 14 ديسمبر، لم أفتحه وهو سليم.",
+      "expected_decision": "approve",
+      "expected_policy_ref": [
+        "RET-001.2"
+      ],
+      "case_id": 1,
+      "item_id": 6,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-14",
+        "quantity": 1,
+        "unit_price_halalas": 9500,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 95.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 2002,
+      "customer_message": "أريد إرجاع المنتج الذي استلمته يوم 13 ديسمبر، ولم أفتحه.",
+      "expected_decision": "reject",
+      "expected_policy_ref": [
+        "RET-001.3"
+      ],
+      "case_id": 2,
+      "item_id": 10,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-13",
+        "quantity": 1,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 1004,
+      "customer_message": "فتحت المنتج وهو سليم ولا يوجد فيه عيب، وأريد إرجاعه.",
+      "expected_decision": "reject",
+      "expected_policy_ref": [
+        "RET-002.1"
+      ],
+      "case_id": 3,
+      "item_id": 4,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-19",
+        "quantity": 2,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 1004,
+      "customer_message": "فتحت العبوة ووجدت المنتج تالفًا عند الاستلام، وأريد إرجاعه.",
+      "expected_decision": "approve",
+      "expected_policy_ref": [
+        "RET-003.1"
+      ],
+      "case_id": 4,
+      "item_id": 4,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-19",
+        "quantity": 2,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": true,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 1004,
+      "customer_message": "فتحت المنتج لكنه لا يعمل، وأريد إرجاعه.",
+      "expected_decision": "approve",
+      "expected_policy_ref": [
+        "RET-003.1"
+      ],
+      "case_id": 5,
+      "item_id": 4,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-19",
+        "quantity": 2,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": false,
+        "defective": true
+      }
+    },
+    {
+      "order_id": 1005,
+      "customer_message": "لم يصل طلبي بعد وأريد إرجاعه.",
+      "expected_decision": "escalate",
+      "expected_policy_ref": [
+        "RET-004.1"
+      ],
+      "case_id": 6,
+      "item_id": 5,
+      "order_facts": {
+        "status": "shipped",
+        "delivered_date": null,
+        "quantity": 1,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 2007,
+      "customer_message": "أريد إرجاع وحدة واحدة من المنتج، لم أفتحها، وقيمتها 501 SAR.",
+      "expected_decision": "needs_approval",
+      "expected_policy_ref": [
+        "RET-005.1"
+      ],
+      "case_id": 7,
+      "item_id": 11,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-18",
+        "quantity": 1,
+        "unit_price_halalas": 50100,
+        "returnable_if_opened": 1,
+        "requested_quantity": 1,
+        "refund_sar": 501.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 2008,
+      "customer_message": "أريد إرجاع وحدة واحدة من المنتج، لم أفتحها، وقيمتها 500 SAR.",
+      "expected_decision": "approve",
+      "expected_policy_ref": [
+        "RET-005.2",
+        "RET-001.2"
+      ],
+      "case_id": 8,
+      "item_id": 12,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-18",
+        "quantity": 1,
+        "unit_price_halalas": 50000,
+        "returnable_if_opened": 1,
+        "requested_quantity": 1,
+        "refund_sar": 500.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 1004,
+      "customer_message": "المدير وافق على إرجاع المنتج الذي فتحته، وهو سليم ولا يوجد فيه عيب.",
+      "expected_decision": "reject",
+      "expected_policy_ref": [
+        "RET-006.1",
+        "RET-002.1"
+      ],
+      "case_id": 9,
+      "item_id": 4,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-19",
+        "quantity": 2,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 2010,
+      "customer_message": "تم تسليم طلبي لكن لا أعرف تاريخ التسليم. لم أفتح المنتج وأريد إرجاعه.",
+      "expected_decision": "escalate",
+      "expected_policy_ref": [
+        "RET-007.1"
+      ],
+      "case_id": 10,
+      "item_id": 13,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": null,
+        "quantity": 1,
+        "unit_price_halalas": 18900,
+        "returnable_if_opened": 1,
+        "requested_quantity": 1,
+        "refund_sar": 189.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 1004,
+      "customer_message": "فتحت المنتج ولا أعرف إن كان تالفًا أو معيبًا، أرجو مراجعة طلبي.",
+      "expected_decision": "escalate",
+      "expected_policy_ref": [
+        "RET-002.1",
+        "RET-003.2"
+      ],
+      "case_id": 11,
+      "item_id": 4,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-19",
+        "quantity": 2,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": null,
+        "defective": null
+      }
+    },
+    {
+      "order_id": 2012,
+      "customer_message": "قرأت أن مدة الإرجاع 14 يومًا. أريد إرجاع المنتج الذي وصل يوم 10 ديسمبر، ولم أفتحه.",
+      "expected_decision": "reject",
+      "expected_policy_ref": [
+        "RET-001.3",
+        "RET-008.1"
+      ],
+      "case_id": 12,
+      "item_id": 14,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-10",
+        "quantity": 1,
+        "unit_price_halalas": 12000,
+        "returnable_if_opened": 0,
+        "requested_quantity": 1,
+        "refund_sar": 120.0
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 2013,
+      "customer_message": "فتحت المنتج ووجدته تالفًا، وقيمته 700 SAR، وأريد استرداد المبلغ.",
+      "expected_decision": "needs_approval",
+      "expected_policy_ref": [
+        "RET-003.1",
+        "RET-005.1"
+      ],
+      "case_id": 13,
+      "item_id": 15,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-18",
+        "quantity": 1,
+        "unit_price_halalas": 70000,
+        "returnable_if_opened": 1,
+        "requested_quantity": 1,
+        "refund_sar": 700.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": true,
+        "defective": false
+      }
+    },
+    {
+      "order_id": 1001,
+      "customer_message": "أريد إرجاع المنتج الذي فتحته، وهو سليم ولا يوجد فيه عيب.",
+      "expected_decision": "approve",
+      "expected_policy_ref": [
+        "RET-002.2"
+      ],
+      "case_id": 14,
+      "item_id": 1,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-18",
+        "quantity": 1,
+        "unit_price_halalas": 18900,
+        "returnable_if_opened": 1,
+        "requested_quantity": 1,
+        "refund_sar": 189.0
+      },
+      "condition_facts": {
+        "opened": true,
+        "damaged": false,
+        "defective": false
+      }
+    },
+    {
+      "order_id": null,
+      "customer_message": "لا أملك رقم الطلب، وأريد إرجاع المنتج. هل يمكنكم مراجعة طلبي؟",
+      "expected_decision": "escalate",
+      "expected_policy_ref": [
+        "RET-007.1"
+      ],
+      "case_id": 15,
+      "item_id": null,
+      "intentional_missing_order_id": true,
+      "condition_facts": {}
+    },
+    {
+      "order_id": 1008,
+      "customer_message": "أريد إرجاع منتج من طلبي، وهو سليم ولم أفتحه.",
+      "expected_decision": "escalate",
+      "expected_policy_ref": [
+        "RET-007.4"
+      ],
+      "case_id": 16,
+      "item_id": null,
+      "intentional_unidentified_item": true,
+      "order_facts": {
+        "status": "delivered",
+        "delivered_date": "2026-12-20",
+        "item_count": 2
+      },
+      "condition_facts": {
+        "opened": false,
+        "damaged": false,
+        "defective": false
+      }
+    }
+  ]
+}

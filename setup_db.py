@@ -23,9 +23,15 @@ CREATE TABLE IF NOT EXISTS tickets (
   ticket_id INTEGER PRIMARY KEY,
   order_id INTEGER REFERENCES orders,  -- NULL when the customer gives no order ID
   message TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','pending_approval','closed')),
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open','pending_approval','escalated','closed')),
   decision TEXT CHECK (decision IN ('approve','reject','escalate','needs_approval')),
-  reason TEXT, policy_ref TEXT);
+  reason TEXT, policy_ref TEXT,
+  -- The refund a human must approve; filled only when a refund is held.
+  pending_item_id INTEGER REFERENCES order_items,
+  pending_quantity INTEGER CHECK (pending_quantity > 0),
+  -- pending_approval always means a held refund, never an escalation.
+  CHECK (status != 'pending_approval' OR decision IS 'needs_approval'));
 CREATE TABLE IF NOT EXISTS refunds (
   refund_id INTEGER PRIMARY KEY,
   ticket_id INTEGER NOT NULL UNIQUE REFERENCES tickets,

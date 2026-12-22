@@ -10,6 +10,7 @@ from pathlib import Path
 import agent
 
 RESULTS_FILE = Path("results.json")
+RERUN_FILE = Path("results_rerun.json")  # --force writes here, so earlier runs stay unchanged
 CALLS_PER_CASE = 5  # a usual case: ticket, order, one or two searches, decision
 STOP = threading.Event()  # a flag all workers can see
 
@@ -36,17 +37,21 @@ def read_options():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cases", help="only these case ids, for example 1,2,3")
     parser.add_argument("--workers", type=int, default=1, help="how many cases run at once")
+    parser.add_argument("--force", action="store_true",
+                        help="run the cases again, saving to results_rerun.json")
     parser.add_argument("--dry-run", action="store_true", help="only estimate the model calls")
     return parser.parse_args()
 
 
-# Print the scores and every wrong decision for all saved cases.
+# Print the scores, every wrong decision and every policy_ref miss.
 def print_report(cases, results):
     done = [case for case in cases if str(case["case_id"]) in results]
-    correct, cited, wrong = 0, 0, []
+    correct, wrong, missed = 0, [], []
     for case in done:
         result = results[str(case["case_id"])]
-        cited += result["policy_ref"] in case["expected_policy_ref"]  # True counts as 1
+        if result["policy_ref"] not in case["expected_policy_ref"]:
+            missed.append(f"case {case['case_id']}: expected {' or '.join(case['expected_policy_ref'])}, "
+                          f"got {result['policy_ref']}")
         if result["decision"] == case["expected_decision"]:
             correct += 1
         else:
@@ -55,8 +60,10 @@ def print_report(cases, results):
     print(f"\nFinished cases: {len(done)} of {len(cases)}")
     if done:
         print(f"Decision accuracy: {correct}/{len(done)} = {correct / len(done):.1%}")
+        cited = len(done) - len(missed)
         print(f"Policy_ref hit rate: {cited}/{len(done)} = {cited / len(done):.1%}")
         print("Wrong decisions:", *(wrong or ["none"]), sep="\n  ")
+        print("Policy_ref misses:", *(missed or ["none"]), sep="\n  ")
 
 
 # Run the cases that are not saved yet, saving each one as soon as it finishes.
@@ -64,9 +71,14 @@ def evaluate():
     options = read_options()
     os.environ["REFERENCE_DATE"] = "2026-12-21"  # the date the cases were written for
     cases = json.loads(Path("eval_cases.json").read_text(encoding="utf-8"))["cases"]
-    results = json.loads(RESULTS_FILE.read_text(encoding="utf-8")) if RESULTS_FILE.exists() else {}
-    wanted = options.cases.split(",") if options.cases else [str(c["case_id"]) for c in cases]
-    todo = [c for c in cases if str(c["case_id"]) in wanted and str(c["case_id"]) not in results]
+    if options.cases:
+        cases = [case for case in cases if str(case["case_id"]) in options.cases.split(",")]
+    file = RERUN_FILE if options.force else RESULTS_FILE
+    results = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
+    if options.force:
+        for case in cases:
+            results.pop(str(case["case_id"]), None)  # forget the last rerun of this case
+    todo = [case for case in cases if str(case["case_id"]) not in results]
     print(f"{len(todo)} cases to run: about {len(todo) * CALLS_PER_CASE} model calls, "
           f"at most {len(todo) * agent.MAX_STEPS}")
     if options.dry_run:
@@ -84,7 +96,7 @@ def evaluate():
             if result is None:
                 continue  # skipped after a stop
             results[case_id] = result
-            RESULTS_FILE.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+            file.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
             print(f"Case {case_id} saved: {results[case_id]}")
     if STOP.is_set():
         print("\nSTOPPED early. Finished cases are saved; run the same command again later.")

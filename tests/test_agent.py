@@ -95,6 +95,36 @@ def test_rate_limit_stops_at_once():
     assert len(requests) == 1
 
 
+# The prompt must say that refunds above the limit also go through create_refund.
+def test_prompt_uses_create_refund_above_the_limit():
+    rules = " ".join(agent.SYSTEM_PROMPT.split())  # ignore line breaks
+    assert "always call create_refund, even above 500 SAR" in rules
+
+
+# The prompt must say to refund only what the customer asked for.
+def test_prompt_limits_the_refund_quantity():
+    rules = " ".join(agent.SYSTEM_PROMPT.split())
+    assert "Refund only the quantity the customer asked for" in rules
+
+
+# --force runs a saved case again and leaves the first results unchanged.
+def test_force_keeps_the_first_results(tmp_path, monkeypatch):
+    first, rerun = tmp_path / "results.json", tmp_path / "results_rerun.json"
+    first.write_text('{"7": {"decision": "escalate", "reason": "", "policy_ref": null}}')
+    before = first.read_text()
+    new_result = {"decision": "needs_approval", "reason": "", "policy_ref": "RET-005.1"}
+    monkeypatch.setattr(agent, "handle_ticket", lambda *arguments: new_result)
+    monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", first)
+    monkeypatch.setattr(evaluate_agent, "RERUN_FILE", rerun)
+    monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)
+    monkeypatch.setattr("sys.argv", ["evaluate_agent.py", "--cases", "7", "--force"])
+    monkeypatch.setenv("REFERENCE_DATE", "")
+    evaluate_agent.STOP.clear()
+    evaluate_agent.evaluate()
+    assert first.read_text() == before
+    assert json.loads(rerun.read_text()) == {"7": new_result}
+
+
 # When the quota runs out, evaluation keeps finished cases and starts no new ones.
 def test_evaluation_stops_on_quota_and_keeps_results(tmp_path, monkeypatch):
     started = []

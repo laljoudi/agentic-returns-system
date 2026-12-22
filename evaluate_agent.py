@@ -1,0 +1,96 @@
+import argparse
+import json
+import os
+import shutil
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+
+import agent
+
+RESULTS_FILE = Path("results.json")
+CALLS_PER_CASE = 5  # a usual case: ticket, order, one or two searches, decision
+STOP = threading.Event()  # a flag all workers can see
+
+
+# Run one case on its own temporary copy of the server and database.
+def run_case(case):
+    if STOP.is_set():
+        return None  # an earlier case hit a limit, so do not start this one
+    folder = Path(tempfile.mkdtemp())
+    shutil.copy("mcp_server.py", folder)
+    shutil.copy("returns.db", folder)
+    shutil.copytree("rag", folder / "rag")
+    shutil.copytree("chroma_db", folder / "chroma_db")
+    try:  # the model gets only the first two values
+        return agent.handle_ticket(case["order_id"], case["customer_message"],
+                                   str(folder / "mcp_server.py"), f"case {case['case_id']}, ")
+    except ConnectionError:  # rate limit, quota, timeout or no connection
+        STOP.set()
+        raise
+
+
+# Read the options written after the file name in the terminal.
+def read_options():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--cases", help="only these case ids, for example 1,2,3")
+    parser.add_argument("--workers", type=int, default=1, help="how many cases run at once")
+    parser.add_argument("--dry-run", action="store_true", help="only estimate the model calls")
+    return parser.parse_args()
+
+
+# Print the scores and every wrong decision for all saved cases.
+def print_report(cases, results):
+    done = [case for case in cases if str(case["case_id"]) in results]
+    correct, cited, wrong = 0, 0, []
+    for case in done:
+        result = results[str(case["case_id"])]
+        cited += result["policy_ref"] in case["expected_policy_ref"]  # True counts as 1
+        if result["decision"] == case["expected_decision"]:
+            correct += 1
+        else:
+            wrong.append(f"case {case['case_id']}: expected {case['expected_decision']}, "
+                         f"got {result['decision']} ({result['policy_ref']}): {result['reason']}")
+    print(f"\nFinished cases: {len(done)} of {len(cases)}")
+    if done:
+        print(f"Decision accuracy: {correct}/{len(done)} = {correct / len(done):.1%}")
+        print(f"Policy_ref hit rate: {cited}/{len(done)} = {cited / len(done):.1%}")
+        print("Wrong decisions:", *(wrong or ["none"]), sep="\n  ")
+
+
+# Run the cases that are not saved yet, saving each one as soon as it finishes.
+def evaluate():
+    options = read_options()
+    os.environ["REFERENCE_DATE"] = "2026-12-21"  # the date the cases were written for
+    cases = json.loads(Path("eval_cases.json").read_text(encoding="utf-8"))["cases"]
+    results = json.loads(RESULTS_FILE.read_text(encoding="utf-8")) if RESULTS_FILE.exists() else {}
+    wanted = options.cases.split(",") if options.cases else [str(c["case_id"]) for c in cases]
+    todo = [c for c in cases if str(c["case_id"]) in wanted and str(c["case_id"]) not in results]
+    print(f"{len(todo)} cases to run: about {len(todo) * CALLS_PER_CASE} model calls, "
+          f"at most {len(todo) * agent.MAX_STEPS}")
+    if options.dry_run:
+        return
+
+    with ThreadPoolExecutor(options.workers) as pool:
+        running = {pool.submit(run_case, case): str(case["case_id"]) for case in todo}
+        for finished in as_completed(running):
+            case_id = running[finished]
+            try:
+                result = finished.result()
+            except Exception as error:  # not saved, so the next run tries it again
+                print(f"Case {case_id} FAILED: {error}")
+                continue
+            if result is None:
+                continue  # skipped after a stop
+            results[case_id] = result
+            RESULTS_FILE.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"Case {case_id} saved: {results[case_id]}")
+    if STOP.is_set():
+        print("\nSTOPPED early. Finished cases are saved; run the same command again later.")
+    print_report(cases, results)
+
+
+# Run only when started with: python evaluate_agent.py
+if __name__ == "__main__":
+    evaluate()

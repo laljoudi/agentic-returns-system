@@ -117,6 +117,7 @@ def test_force_keeps_the_first_results(tmp_path, monkeypatch):
     monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", first)
     monkeypatch.setattr(evaluate_agent, "RERUN_FILE", rerun)
     monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)
+    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
     monkeypatch.setattr("sys.argv", ["evaluate_agent.py", "--cases", "7", "--force"])
     monkeypatch.setenv("REFERENCE_DATE", "")
     evaluate_agent.STOP.clear()
@@ -138,9 +139,27 @@ def test_evaluation_stops_on_quota_and_keeps_results(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "handle_ticket", fake_handle_ticket)
     monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", tmp_path / "results.json")
     monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)  # not needed here
+    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
     monkeypatch.setattr("sys.argv", ["evaluate_agent.py"])
     monkeypatch.setenv("REFERENCE_DATE", "")  # evaluate() changes it; pytest restores it afterwards
     evaluate_agent.STOP.clear()
     evaluate_agent.evaluate()
     assert len(started) == 2
     assert list(json.loads((tmp_path / "results.json").read_text())) == ["1"]
+
+
+# --out saves to the chosen file only, and the report shows the refunded amount.
+def test_out_file_and_refunded_amount(tmp_path, monkeypatch, capsys):
+    final = tmp_path / "final.json"
+    result = {"decision": "approve", "reason": '{"refunded_sar":120.0}', "policy_ref": "RET-003.1"}
+    monkeypatch.setattr(agent, "handle_ticket", lambda *arguments: result)
+    monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", tmp_path / "results.json")
+    monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)
+    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
+    monkeypatch.setattr("sys.argv", ["evaluate_agent.py", "--cases", "4", "--out", str(final)])
+    monkeypatch.setenv("REFERENCE_DATE", "")
+    evaluate_agent.STOP.clear()
+    evaluate_agent.evaluate()
+    assert json.loads(final.read_text()) == {"4": result}
+    assert not (tmp_path / "results.json").exists()
+    assert "case 4: approve, refunded 120.0 SAR" in capsys.readouterr().out

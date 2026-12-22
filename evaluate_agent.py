@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -38,17 +39,27 @@ def read_options():
     parser.add_argument("--cases", help="only these case ids, for example 1,2,3")
     parser.add_argument("--workers", type=int, default=1, help="how many cases run at once")
     parser.add_argument("--force", action="store_true",
-                        help="run the cases again, saving to results_rerun.json")
+                        help="run the cases again, saving to results_rerun.json or to --out")
+    parser.add_argument("--out", type=Path, default=RESULTS_FILE, help="the file to save results in")
     parser.add_argument("--dry-run", action="store_true", help="only estimate the model calls")
     return parser.parse_args()
 
 
-# Print the scores, every wrong decision and every policy_ref miss.
+# Describe the refund for the report. The server writes the amount in the reason of an approval.
+def refunded(result):
+    if result["decision"] != "approve":
+        return "0 SAR"  # rejected, escalated or still waiting for a human
+    amount = re.search(r'"refunded_sar":\s*([\d.]+)', result["reason"])
+    return f"{amount.group(1)} SAR" if amount else "amount unknown"
+
+
+# Print each decision with its refund, then the scores, every wrong decision and every policy_ref miss.
 def print_report(cases, results):
     done = [case for case in cases if str(case["case_id"]) in results]
     correct, wrong, missed = 0, [], []
     for case in done:
         result = results[str(case["case_id"])]
+        print(f"case {case['case_id']}: {result['decision']}, refunded {refunded(result)}")
         if result["policy_ref"] not in case["expected_policy_ref"]:
             missed.append(f"case {case['case_id']}: expected {' or '.join(case['expected_policy_ref'])}, "
                           f"got {result['policy_ref']}")
@@ -73,7 +84,8 @@ def evaluate():
     cases = json.loads(Path("eval_cases.json").read_text(encoding="utf-8"))["cases"]
     if options.cases:
         cases = [case for case in cases if str(case["case_id"]) in options.cases.split(",")]
-    file = RERUN_FILE if options.force else RESULTS_FILE
+    # --force without another file name must not change the first results.
+    file = RERUN_FILE if options.force and options.out == RESULTS_FILE else options.out
     results = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
     if options.force:
         for case in cases:

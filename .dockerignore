@@ -1,7 +1,0 @@
-.env
-.venv/
-.git/
-.claude/
-.pytest_cache/
-__pycache__/
-chroma_db/

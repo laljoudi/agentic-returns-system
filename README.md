@@ -90,15 +90,16 @@ This one command runs all tests offline. It needs no API key and calls no model.
 These commands call the real model, except `--dry-run`:
 
 ```bash
-.venv/bin/python evaluate_agent.py --dry-run --out results_run2_final.json   # estimate the calls
-.venv/bin/python evaluate_agent.py --out results_run2_final.json             # final full run
+.venv/bin/python evaluate_agent.py --dry-run --out results_new.json   # estimate the calls
+.venv/bin/python evaluate_agent.py --out results_new.json             # full run
 .venv/bin/python evaluate_agent.py --cases 7,13 --force                      # repeat some cases
 .venv/bin/python -m rag.evaluate                                             # policy search only
 ```
 
 Each finished case is saved at once. If the quota runs out, run the same command
 again later and it continues with the missing cases. Without `--out`, results go to
-`results.json`, which already holds run 1. `--force` alone saves to
+`results.json`, which already holds run 1. The final run is in
+`results_run2_final.json`. `--force` alone saves to
 `results_rerun.json`.
 
 ### 6. Run the API
@@ -204,8 +205,8 @@ Only the prompt changed. The policies, cases and server stayed the same.
 | 13 | needs_approval | escalate (wrong) | needs_approval | RET-003.3 (miss) |
 
 - Fix 1 worked on both cases it was written for.
-- Fix 2 had mixed results. Case 4 no longer refunds too much, but the agent now calls
-  the quantity unclear and escalates. Case 5 has the same order and also says "the
+- Fix 2 had mixed results. Case 4 no longer refunds too much, but the agent
+  called the quantity unclear and escalated. Case 5 has the same order and also says "the
   product", and it was approved, so the agent does not apply the rule consistently.
 - Decisions improved from 2/4 to 3/4 on these cases, but policy_ref fell from 3/4 to
   1/4.
@@ -213,7 +214,46 @@ Only the prompt changed. The policies, cases and server stayed the same.
 
 ### Final full run
 
-Final full run: TBD
+One run of all 16 cases with both fixes, using `openai/gpt-oss-120b` through Groq
+(`results_run2_final.json`).
+
+| Metric | Run 1 (before the fixes) | Final run |
+|---|---|---|
+| Decision accuracy | 14/16 = 87.5% | 16/16 = 100% |
+| Policy_ref hit rate | 12/16 = 75.0% | 10/16 = 62.5% |
+
+Every approved case, with the refunded amount. The other cases refunded nothing.
+
+| Case | Correct amount | Run 1 | Final run |
+|---|---|---|---|
+| 1 | 95 SAR | 95 SAR | 95 SAR |
+| 4 | 120 SAR | **240 SAR (wrong)** | 120 SAR |
+| 5 | 120 SAR | 120 SAR | 120 SAR |
+| 8 | 500 SAR | 500 SAR | 500 SAR |
+| 14 | 189 SAR | 189 SAR | 189 SAR |
+
+The six policy_ref misses, with our own judgement:
+
+| Case | Expected | Agent | Is the agent's clause reasonable? |
+|---|---|---|---|
+| 6: not delivered yet | RET-004.1 | RET-004.2 | Partly. Right policy, but the agent used the rule for an unknown delivery status, and this order is known to be shipped. |
+| 7: 501 SAR | RET-005.1 | RET-001.2 | Partly. It explains why the return is eligible, not why a human must approve it. |
+| 10: delivery date unknown | RET-007.1 | RET-004.2 | No. It covers an unknown delivery status, but this order is delivered and only the date is missing. |
+| 11: damage unclear | RET-002.1 or RET-003.2 | RET-003.1 | Partly. Right policy, but it covers products known to be damaged, not unclear damage. |
+| 15: no order number | RET-007.1 | RET-007.4 | No. It covers an order with several products, but here the order is unknown. |
+| 16: product not named | RET-007.4 | RET-001.2 | No. It covers the 7-day window, not an unclear product. |
+
+How to read these results:
+
+- **The 100% is not an independent estimate.** The prompt was changed twice after seeing
+  the run 1 errors, and then measured on the same 16 cases.
+- **Only one full run was done, and answers vary.** With the same prompt, case 4 was
+  escalated in the partial rerun and approved in the final run.
+- **The citations got worse.** Case 13 is now a hit, but 6, 7 and 16 are new misses. A
+  correct decision can also have a wrong explanation: in cases 6 and 10 the agent said
+  the delivery status was unknown, but the order data had it.
+- **One likely reason is the prompt.** It asks for a clause returned by `search_policy`,
+  not necessarily the clause that decided the case. We have not tested this.
 
 ## Known limits
 

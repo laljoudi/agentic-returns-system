@@ -33,6 +33,7 @@ def post(order_id, message="أريد إرجاع المنتج"):
     return client.post("/tickets", json={"order_id": order_id, "customer_message": message})
 
 
+# POST returns the decision and the saved status.
 def test_post_ticket_returns_the_decision():
     answer = post(1004)
     assert answer.status_code == 200
@@ -40,6 +41,7 @@ def test_post_ticket_returns_the_decision():
                              "reason": "ok", "policy_ref": "RET-001.2"}
 
 
+# GET shows the ticket and its refund, or 404 if it does not exist.
 def test_get_ticket_shows_its_refund():
     post(1004)
     ticket = client.get("/tickets/1").json()
@@ -47,6 +49,7 @@ def test_get_ticket_shows_its_refund():
     assert client.get("/tickets/99").status_code == 404
 
 
+# The list has only tickets with the requested status.
 def test_list_tickets_by_status():
     post(1004)  # refunded at once, so it must not be in the list
     post(1003)  # 899 SAR, so it waits for a human
@@ -54,6 +57,7 @@ def test_list_tickets_by_status():
     assert [(t["order_id"], t["pending_item_id"], t["refunded_sar"]) for t in tickets] == [(1003, 3, None)]
 
 
+# Bad input is refused before the agent runs.
 def test_bad_input():
     assert post(1004, "  ").status_code == 422  # empty message
     assert post("abc").status_code == 422
@@ -63,6 +67,7 @@ def test_bad_input():
 
 # If the model fails halfway, the client sees why and the ticket stays open.
 def test_agent_failure_returns_503(monkeypatch):
+    # Create the ticket, then fail like a model with no quota left.
     def failing_agent(order_id, message):
         mcp.create_ticket(message, order_id)
         raise ConnectionError("Rate limit or quota reached")

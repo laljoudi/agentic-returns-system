@@ -33,6 +33,7 @@ def refund_count():
     return sql("SELECT COUNT(*) FROM refunds")[0]
 
 
+# An order shows its days since delivery and the units already refunded.
 def test_get_order():
     refund(1004, 4)
     order = mcp.get_order(1004)
@@ -42,16 +43,19 @@ def test_get_order():
     assert "error" in mcp.get_order(9999)
 
 
+# Without REFERENCE_DATE, "today" is the real date in Saudi Arabia.
 def test_real_date_is_used_without_reference_date(monkeypatch):
     monkeypatch.delenv("REFERENCE_DATE")
     assert mcp.today() == mcp.datetime.now(mcp.SAUDI_TIME).date()
 
 
+# A ticket may have no order number, but not an unknown one.
 def test_create_ticket():
     assert "ticket_id" in mcp.create_ticket("no order number")
     assert "error" in mcp.create_ticket("test", 9999)
 
 
+# Escalating saves the reason and works only once.
 def test_escalate_ticket():
     ticket_id = mcp.create_ticket("no order number")["ticket_id"]
     mcp.escalate_ticket(ticket_id, "missing order")
@@ -60,6 +64,7 @@ def test_escalate_ticket():
     assert "error" in mcp.escalate_ticket(ticket_id, "again")
 
 
+# A decision closes the ticket. The agent cannot record needs_approval by itself.
 def test_record_decision_closes_an_open_ticket_once():
     ticket_id = mcp.create_ticket("test", 2002)["ticket_id"]
     assert "error" in mcp.record_decision(ticket_id, "needs_approval", "test", None)
@@ -69,6 +74,7 @@ def test_record_decision_closes_an_open_ticket_once():
     assert "error" in mcp.record_decision(ticket_id, "approve", "again", None)
 
 
+# After an escalation, no tool can refund, approve or hold the ticket.
 def test_escalated_ticket_is_never_approvable():
     ticket_id = mcp.create_ticket("test", 2007)["ticket_id"]  # 501 SAR: would need approval
     mcp.escalate_ticket(ticket_id, "test")
@@ -79,6 +85,7 @@ def test_escalated_ticket_is_never_approvable():
         sql("UPDATE tickets SET status = 'pending_approval'")
 
 
+# No refund for an unknown ticket or one that is not open.
 def test_ticket_must_exist_and_be_open():
     assert "not open" in mcp.create_refund(99, 4, 1)["error"]
     ticket_id = mcp.create_ticket("test", 1004)["ticket_id"]
@@ -86,21 +93,25 @@ def test_ticket_must_exist_and_be_open():
     assert "not open" in mcp.create_refund(ticket_id, 4, 1)["error"]
 
 
+# No refund for an item from another order.
 def test_item_must_belong_to_the_order():
     assert "not in this ticket's order" in refund(1004, 1)["error"]
     assert "error" in refund(None, 1)  # a ticket without an order
 
 
+# No refund before delivery, or when the delivery date is missing.
 def test_order_must_be_delivered():
     assert "not delivered" in refund(1005, 5)["error"]
     assert "no delivery date" in refund(2010, 13)["error"]
 
 
+# The return window includes day 7.
 def test_day_7_is_allowed_and_day_8_is_not():
     assert refund(1006, 6)["decision"] == "approve"
     assert "Day 8" in refund(2002, 10)["error"]
 
 
+# Only units that were bought and not yet refunded can be refunded.
 def test_quantity_must_be_positive_and_not_exceed_the_order():
     for quantity in (0, -1, 3):  # item 4 has 2 units
         assert "Quantity" in refund(1004, 4, quantity)["error"]
@@ -108,10 +119,12 @@ def test_quantity_must_be_positive_and_not_exceed_the_order():
     assert "at most 1" in refund(1004, 4, 2)["error"]
 
 
+# 500 SAR is still allowed, and the amount comes from the database.
 def test_exactly_500_sar_is_refunded_with_the_database_amount():
     assert refund(2008, 12) == {"decision": "approve", "refunded_sar": 500}
 
 
+# Above 500 SAR nothing is paid: the refund waits for a human.
 def test_501_sar_needs_approval():
     assert refund(2007, 11)["decision"] == "needs_approval"
     assert tuple(sql("""SELECT status, decision, pending_item_id, pending_quantity
@@ -119,18 +132,21 @@ def test_501_sar_needs_approval():
     assert refund_count() == 0
 
 
+# The cited clause is saved with a paid refund.
 def test_policy_ref_is_saved_when_refunded():
     ticket_id = mcp.create_ticket("test", 1006)["ticket_id"]
     mcp.create_refund(ticket_id, 6, 1, "RET-001.2")
     assert tuple(sql("SELECT status, policy_ref FROM tickets")) == ("closed", "RET-001.2")
 
 
+# The cited clause is saved with a held refund too.
 def test_policy_ref_is_saved_when_held_for_approval():
     ticket_id = mcp.create_ticket("test", 2007)["ticket_id"]
     mcp.create_refund(ticket_id, 11, 1, "RET-005.1")
     assert tuple(sql("SELECT status, policy_ref FROM tickets")) == ("pending_approval", "RET-005.1")
 
 
+# Two refunds of 300 SAR on one order: the second one needs approval.
 def test_splitting_a_refund_cannot_bypass_the_limit():
     sql("UPDATE order_items SET unit_price_halalas = 30000 WHERE item_id = 4")  # 2 x 300 SAR
     assert refund(1004, 4, 1)["decision"] == "approve"
@@ -138,6 +154,7 @@ def test_splitting_a_refund_cannot_bypass_the_limit():
     assert refund_count() == 1
 
 
+# One ticket gives one refund at most.
 def test_same_ticket_is_never_refunded_twice():
     ticket_id = mcp.create_ticket("test", 1004)["ticket_id"]
     assert mcp.create_refund(ticket_id, 4, 1)["decision"] == "approve"

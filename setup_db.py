@@ -1,6 +1,7 @@
 import sqlite3
 from pathlib import Path
 
+# The tables. Prices are in halalas (100 halalas = 1 SAR), so there are no decimals.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS customers (
   customer_id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT NOT NULL);
@@ -42,7 +43,8 @@ CREATE TABLE IF NOT EXISTS refunds (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 """
 
-customers = [
+# Fictional data.
+customers = [  # id, name, city
     (1, "Sara", "Riyadh"), (2, "Khalid", "Jeddah"), (3, "Noura", "Dammam"),
     (4, "Fahad", "Riyadh"), (5, "Reem", "Abha"),
 ]
@@ -53,7 +55,7 @@ products = [  # id, name, category, returnable_if_opened
     (4, "Sunscreen SPF50", "skincare", 0),
     (5, "Makeup Brush Set", "accessories", 0),
 ]
-orders = [
+orders = [  # id, customer, order date, delivery date, status, payment method
     (1001, 1, "2026-12-15", "2026-12-18", "delivered", "mada"),
     (1002, 2, "2026-11-16", "2026-11-20", "delivered", "card"),
     (1003, 3, "2026-12-14", "2026-12-17", "delivered", "mada"),
@@ -96,9 +98,11 @@ connection.executescript(SCHEMA)
 with connection:  # commits on success, rolls back on error
     for table, rows in [("customers", customers), ("products", products),
                         ("orders", orders), ("order_items", order_items)]:
+        # One "?" per column. OR IGNORE skips rows that exist, so running this twice is safe.
         marks = ",".join("?" * len(rows[0]))
         connection.executemany(f"INSERT OR IGNORE INTO {table} VALUES ({marks})", rows)
 
+# Print how many rows each table has.
 for table in ("customers", "products", "orders", "order_items"):
     count = connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
     print(f"{table}: {count} rows")

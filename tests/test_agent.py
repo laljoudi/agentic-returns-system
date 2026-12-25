@@ -13,11 +13,13 @@ import evaluate_agent
 
 # A fake model: it asks for the given tools in order and remembers what it was sent.
 class FakeLLM:
+    # calls is a list of (tool name, arguments).
     def __init__(self, calls):
         self.calls = calls
         self.requests = []
         self.chat = SimpleNamespace(completions=self)  # so llm.chat.completions.create works
 
+    # Answer with the next tool call from the list.
     def create(self, messages, tools, **other):
         name, arguments = self.calls[len(self.requests)]
         self.requests.append({"messages": list(messages), "tools": tools})
@@ -29,20 +31,24 @@ class FakeLLM:
 
 # A fake MCP server with one tool in its list: each tool returns a fixed answer.
 class FakeServer:
+    # answers is a dictionary: tool name -> answer.
     def __init__(self, answers):
         self.answers = answers
         self.called = []
 
+    # Describe the one tool, like a real MCP server does.
     async def list_tools(self):
         return SimpleNamespace(tools=[SimpleNamespace(
             name="get_order", description="Get an order", input_schema={"type": "object"})])
 
+    # Remember the call and return the fixed answer.
     async def call_tool(self, name, arguments):
         self.called.append(name)
         text = json.dumps(self.answers[name])
         return SimpleNamespace(is_error=False, content=[SimpleNamespace(text=text)])
 
 
+# Before each test: a fake model name and no waiting between calls.
 @pytest.fixture(autouse=True)
 def settings(monkeypatch):
     monkeypatch.setenv("LLM_MODEL", "fake")
@@ -84,6 +90,7 @@ def test_tools_are_converted_to_the_openai_format():
 def test_rate_limit_stops_at_once():
     requests = []
 
+    # Count the request and refuse it, like a provider with no quota left.
     def answer_429(request):
         requests.append(request)
         return httpx.Response(429, json={"error": {"message": "tokens per day (TPD) reached"}})
@@ -107,43 +114,42 @@ def test_prompt_limits_the_refund_quantity():
     assert "Refund only the quantity the customer asked for" in rules
 
 
+# Run the evaluation with a fake agent and temporary result files. Nothing real is copied or called.
+def run_evaluation(folder, monkeypatch, fake_handle_ticket, *options):
+    monkeypatch.setattr(agent, "handle_ticket", fake_handle_ticket)
+    monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", folder / "results.json")
+    monkeypatch.setattr(evaluate_agent, "RERUN_FILE", folder / "results_rerun.json")
+    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
+    monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)
+    monkeypatch.setattr("sys.argv", ["evaluate_agent.py", *options])
+    monkeypatch.setenv("REFERENCE_DATE", "")  # evaluate() changes it; pytest restores it afterwards
+    evaluate_agent.STOP.clear()
+    evaluate_agent.evaluate()
+
+
 # --force runs a saved case again and leaves the first results unchanged.
 def test_force_keeps_the_first_results(tmp_path, monkeypatch):
-    first, rerun = tmp_path / "results.json", tmp_path / "results_rerun.json"
+    first = tmp_path / "results.json"
     first.write_text('{"7": {"decision": "escalate", "reason": "", "policy_ref": null}}')
     before = first.read_text()
     new_result = {"decision": "needs_approval", "reason": "", "policy_ref": "RET-005.1"}
-    monkeypatch.setattr(agent, "handle_ticket", lambda *arguments: new_result)
-    monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", first)
-    monkeypatch.setattr(evaluate_agent, "RERUN_FILE", rerun)
-    monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)
-    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
-    monkeypatch.setattr("sys.argv", ["evaluate_agent.py", "--cases", "7", "--force"])
-    monkeypatch.setenv("REFERENCE_DATE", "")
-    evaluate_agent.STOP.clear()
-    evaluate_agent.evaluate()
+    run_evaluation(tmp_path, monkeypatch, lambda *arguments: new_result, "--cases", "7", "--force")
     assert first.read_text() == before
-    assert json.loads(rerun.read_text()) == {"7": new_result}
+    assert json.loads((tmp_path / "results_rerun.json").read_text()) == {"7": new_result}
 
 
 # When the quota runs out, evaluation keeps finished cases and starts no new ones.
 def test_evaluation_stops_on_quota_and_keeps_results(tmp_path, monkeypatch):
     started = []
 
-    def fake_handle_ticket(order_id, message, server_file, label):
+    # Finish the first case, then fail on the second.
+    def failing_agent(order_id, message, server_file, label):
         started.append(label)
         if len(started) == 2:
             raise ConnectionError("quota reached")
         return {"decision": "approve", "reason": "ok", "policy_ref": "RET-001.2", "ticket_id": 1}
 
-    monkeypatch.setattr(agent, "handle_ticket", fake_handle_ticket)
-    monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", tmp_path / "results.json")
-    monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)  # not needed here
-    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
-    monkeypatch.setattr("sys.argv", ["evaluate_agent.py"])
-    monkeypatch.setenv("REFERENCE_DATE", "")  # evaluate() changes it; pytest restores it afterwards
-    evaluate_agent.STOP.clear()
-    evaluate_agent.evaluate()
+    run_evaluation(tmp_path, monkeypatch, failing_agent)
     assert len(started) == 2
     assert list(json.loads((tmp_path / "results.json").read_text())) == ["1"]
 
@@ -152,14 +158,7 @@ def test_evaluation_stops_on_quota_and_keeps_results(tmp_path, monkeypatch):
 def test_out_file_and_refunded_amount(tmp_path, monkeypatch, capsys):
     final = tmp_path / "final.json"
     result = {"decision": "approve", "reason": '{"refunded_sar":120.0}', "policy_ref": "RET-003.1"}
-    monkeypatch.setattr(agent, "handle_ticket", lambda *arguments: result)
-    monkeypatch.setattr(evaluate_agent, "RESULTS_FILE", tmp_path / "results.json")
-    monkeypatch.setattr(evaluate_agent.shutil, "copytree", lambda *paths: None)
-    monkeypatch.setattr(evaluate_agent.shutil, "copy", lambda *paths: None)
-    monkeypatch.setattr("sys.argv", ["evaluate_agent.py", "--cases", "4", "--out", str(final)])
-    monkeypatch.setenv("REFERENCE_DATE", "")
-    evaluate_agent.STOP.clear()
-    evaluate_agent.evaluate()
+    run_evaluation(tmp_path, monkeypatch, lambda *arguments: result, "--cases", "4", "--out", str(final))
     assert json.loads(final.read_text()) == {"4": result}
     assert not (tmp_path / "results.json").exists()
     assert "case 4: approve, refunded 120.0 SAR" in capsys.readouterr().out

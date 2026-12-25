@@ -10,8 +10,8 @@ from pathlib import Path
 
 import agent
 
-RESULTS_FILE = Path("results.json")
-RERUN_FILE = Path("results_rerun.json")  # --force writes here, so earlier runs stay unchanged
+RESULTS_FILE = Path("results/results.json")
+RERUN_FILE = Path("results/results_rerun.json")  # --force writes here, so earlier runs stay unchanged
 CALLS_PER_CASE = 5  # a usual case: ticket, order, one or two searches, decision
 STOP = threading.Event()  # a flag all workers can see
 
@@ -39,7 +39,7 @@ def read_options():
     parser.add_argument("--cases", help="only these case ids, for example 1,2,3")
     parser.add_argument("--workers", type=int, default=1, help="how many cases run at once")
     parser.add_argument("--force", action="store_true",
-                        help="run the cases again, saving to results_rerun.json or to --out")
+                        help="run the cases again, saving to results/results_rerun.json or to --out")
     parser.add_argument("--out", type=Path, default=RESULTS_FILE, help="the file to save results in")
     parser.add_argument("--dry-run", action="store_true", help="only estimate the model calls")
     return parser.parse_args()

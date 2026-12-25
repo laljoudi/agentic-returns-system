@@ -261,3 +261,7 @@ cases. Add `--force` to run saved cases again.
   a request.
 - **Check the refunded amount and quantity in the evaluation,** not only the decision.
 - **Test on new cases** that were not used to improve the prompt.
+
+## License
+
+This project is released under the [MIT License](LICENSE).
